@@ -1,0 +1,22 @@
+# Build & publish artifacts
+bin/
+obj/
+published/
+dist-linux/
+dist-win/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# .NET / NuGet
+.vs/
+.vscode/
+.idea/
+*.nupkg
+*.snupkg
+*.swp
+*~
+.DS_Store
+Thumbs.db

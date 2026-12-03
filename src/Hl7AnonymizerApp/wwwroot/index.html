@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HL7 Anonymizer · Photino</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --primary: #0284c7;
+      --primary-hover: #0369a1;
+      --primary-soft: #e0f2fe;
+      --green: #15803d;
+      --green-soft: #dcfce7;
+      --green-border: #86efac;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --amber-border: #fcd34d;
+      --red: #b91c1c;
+      --red-soft: #fee2e2;
+      --red-border: #fecaca;
+      --purple: #6d28d9;
+      --purple-soft: #ede9fe;
+      --purple-border: #c4b5fd;
+      --radius: 11px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans); background: var(--bg); color: var(--ink);
+      line-height: 1.45; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* Topbar */
+    .topbar {
+      background: #0f172a; color: #f8fafc; padding: 0.6rem 1.2rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 0.65rem; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: grid; place-items: center; font-family: var(--mono); font-weight: 800; font-size: 0.85rem; color: #fff;
+    }
+    .brand-name { font-weight: 700; font-size: 0.98rem; }
+    .brand-sub { font-size: 0.72rem; color: #94a3b8; }
+    .top-stats { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .stat-pill {
+      background: #1e293b; border: 1px solid #334155; color: #e2e8f0;
+      border-radius: 999px; padding: 0.25rem 0.68rem; font-size: 0.74rem; font-weight: 600;
+    }
+    .stat-pill.pid { border-color: #166534; color: #86efac; }
+    .stat-pill.bin { border-color: #92400e; color: #fcd34d; }
+
+    /* Main Layout */
+    .workspace {
+      flex: 1; display: grid; grid-template-columns: 390px 1fr; gap: 0.9rem;
+      padding: 0.9rem 1.1rem; overflow: hidden; min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; overflow: auto; }
+    }
+
+    .sidebar { display: flex; flex-direction: column; gap: 0.7rem; min-height: 0; overflow: hidden; }
+    .main-pane { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; overflow: hidden; }
+    .side-top-card { flex: 1; min-height: 0; }
+    .side-bottom-card { flex-shrink: 0; }
+    .side-tab-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+    .side-toolbar {
+      padding: 0.5rem 0.75rem; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; flex-wrap: wrap; flex-shrink: 0;
+    }
+
+    /* Full-Window Drop Overlay */
+    .window-drop-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(15, 23, 42, 0.74); backdrop-filter: blur(3px);
+      display: none; place-items: center; pointer-events: none;
+    }
+    .window-drop-overlay.show { display: grid; }
+    .window-drop-box {
+      border: 3px dashed #38bdf8; border-radius: 18px; background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc; padding: 2.4rem 3.2rem; text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .window-drop-box h2 { font-size: 1.25rem; margin-bottom: 0.35rem; }
+    .window-drop-box p { font-size: 0.86rem; color: #94a3b8; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .card-header {
+      padding: 0.58rem 0.85rem; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-shrink: 0;
+    }
+    .card-title { font-weight: 700; font-size: 0.84rem; }
+    .card-body { padding: 0.75rem 0.85rem; }
+
+    /* Buttons & Badges */
+    .btn {
+      font-family: inherit; font-size: 0.8rem; font-weight: 600; padding: 0.42rem 0.78rem;
+      border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-green:hover { background: #166534; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-danger:hover { background: #991b1b; }
+    .btn-outline { background: #fff; color: var(--ink); border-color: var(--border-strong); }
+    .btn-outline:hover { background: var(--surface-2); }
+    .btn-sm { padding: 0.25rem 0.55rem; font-size: 0.73rem; border-radius: 6px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.12rem 0.48rem;
+      border-radius: 999px; font-size: 0.69rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap;
+    }
+    .badge-green { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+    .badge-red { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+    .badge-blue { background: var(--primary-soft); color: var(--primary-hover); border-color: #bae6fd; }
+    .badge-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
+    .badge-slate { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border-strong); border-radius: 10px;
+      background: var(--surface-2); padding: 1rem 0.85rem; text-align: center;
+      transition: border-color 0.15s, background 0.15s; cursor: pointer;
+    }
+    .dropzone.drag-over { border-color: var(--primary); background: var(--primary-soft); }
+    .dropzone-title { font-weight: 700; font-size: 0.85rem; color: var(--ink); margin-bottom: 0.2rem; }
+    .dropzone-sub { font-size: 0.74rem; color: var(--muted); margin-bottom: 0.65rem; }
+    .drop-actions { display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap; }
+
+    /* File Queue */
+    .queue-list { flex: 1; overflow-y: auto; }
+    .queue-item {
+      padding: 0.44rem 0.75rem; border-bottom: 1px solid var(--border); cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
+      transition: background 0.1s;
+    }
+    .queue-item:last-child { border-bottom: none; }
+    .queue-item:hover { background: var(--surface-2); }
+    .queue-item.selected { background: #eff6ff; box-shadow: inset 3px 0 0 var(--primary); }
+    .queue-name { font-weight: 600; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+    .queue-remove {
+      background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.82rem; padding: 0 0.2rem; flex-shrink: 0;
+    }
+    .queue-remove:hover { color: var(--red); }
+
+    /* Settings */
+    .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.38rem 0.6rem; font-size: 0.78rem; }
+    .opt-check { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; user-select: none; }
+    .opt-check input { accent-color: var(--primary); }
+    .field-row { margin-top: 0.65rem; display: flex; flex-direction: column; gap: 0.3rem; }
+    .field-label { font-size: 0.73rem; font-weight: 700; color: var(--muted); }
+    .select-input {
+      width: 100%; border: 1px solid var(--border-strong); border-radius: 7px;
+      padding: 0.36rem 0.55rem; font-size: 0.78rem; font-family: inherit; background: #fff;
+    }
+
+    .mode-box { display: flex; flex-direction: column; gap: 0.45rem; }
+    .mode-option {
+      border: 1px solid var(--border-strong); border-radius: 8px; padding: 0.5rem 0.65rem;
+      cursor: pointer; display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.78rem;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .mode-option.active { border-color: var(--primary); background: #f0f9ff; }
+    .mode-option.active-danger { border-color: var(--amber); background: var(--amber-soft); }
+    .mode-option input { margin-top: 0.2rem; accent-color: var(--primary); }
+    .folder-pick-row { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.35rem; }
+    .folder-path {
+      flex: 1; font-family: var(--mono); font-size: 0.71rem; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.32rem 0.5rem;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink);
+    }
+    .export-feedback {
+      margin-top: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 8px; font-size: 0.75rem;
+      border: 1px solid transparent; display: none; line-height: 1.4;
+    }
+    .export-feedback.show { display: block; }
+    .export-feedback.ok { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+    .export-feedback.warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+    .export-feedback.err { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+
+    /* Preview Pane */
+    .preview-card { flex: 1; min-height: 0; }
+    .preview-tabs {
+      display: flex; gap: 0.25rem; padding: 0.42rem 0.85rem 0;
+      background: var(--surface-2); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .preview-tab {
+      background: transparent; border: 1px solid transparent; border-bottom: none;
+      border-radius: 8px 8px 0 0; padding: 0.4rem 0.78rem; font-size: 0.79rem; font-weight: 600;
+      color: var(--muted); cursor: pointer;
+    }
+    .preview-tab.active {
+      background: #fff; color: var(--ink); border-color: var(--border);
+      margin-bottom: -1px; padding-bottom: 0.46rem;
+    }
+    .preview-body { flex: 1; overflow-y: auto; padding: 0.8rem; min-height: 0; }
+
+    /* HL7 Viewer */
+    .hl7-viewer { display: flex; flex-direction: column; gap: 0.55rem; height: 100%; }
+    .hl7-raw-lines {
+      background: #0f172a; color: #e2e8f0; border-radius: 9px; padding: 0.45rem 0;
+      max-height: 235px; overflow: auto; font-family: var(--mono); font-size: 0.74rem; line-height: 1.5;
+    }
+    .hl7-raw-lines.expanded { max-height: none; flex: 1; }
+    .hl7-raw-line {
+      padding: 0.14rem 0.75rem; cursor: pointer; white-space: pre; display: flex; gap: 0.55rem; align-items: baseline;
+      border-left: 3px solid transparent;
+    }
+    .hl7-raw-line:hover { background: rgba(148, 163, 184, 0.16); }
+    .hl7-raw-line.selected { background: rgba(56, 189, 248, 0.22); border-left-color: #38bdf8; color: #fff; }
+    .hl7-raw-line.is-pid { background: rgba(16, 185, 129, 0.10); }
+    .hl7-raw-line.is-pid.selected { background: rgba(16, 185, 129, 0.24); border-left-color: #34d399; }
+    .hl7-line-tag { color: #7dd3fc; font-weight: 700; min-width: 56px; flex-shrink: 0; }
+    .hl7-raw-line.is-pid .hl7-line-tag { color: #6ee7b7; }
+    .hl7-sep { color: #64748b; }
+    .hl7-tok { border-radius: 3px; padding: 0 1px; transition: background 0.08s; }
+    .hl7-tok:hover { background: rgba(56, 189, 248, 0.35); color: #fff; }
+    .hl7-tok.active { background: #0284c7; color: #fff; font-weight: 700; }
+    .hl7-tok.anon { background: rgba(16, 185, 129, 0.25); color: #a7f3d0; border-bottom: 1px dashed #34d399; }
+    .hl7-hover-bar {
+      font-family: var(--mono); font-size: 0.73rem; background: #eff6ff; border: 1px solid #bfdbfe;
+      color: #1e3a8a; border-radius: 7px; padding: 0.32rem 0.6rem; min-height: 1.75rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+    }
+    .hl7-drill-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0.55rem; flex: 1; min-height: 180px; }
+    @media (max-width: 900px) { .hl7-drill-grid { grid-template-columns: 1fr; } }
+    .hl7-pane { border: 1px solid var(--border); border-radius: 9px; background: #fff; overflow: hidden; display: flex; flex-direction: column; }
+    .hl7-pane-head {
+      padding: 0.36rem 0.6rem; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      font-size: 0.72rem; font-weight: 700; color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+    }
+    .hl7-pane-body { flex: 1; max-height: 280px; overflow: auto; }
+    .hl7-row {
+      display: grid; grid-template-columns: 98px 1fr; gap: 0.4rem; padding: 0.28rem 0.6rem;
+      border-bottom: 1px dashed #f1f5f9; cursor: pointer; align-items: baseline; font-size: 0.76rem;
+    }
+    .hl7-row:last-child { border-bottom: none; }
+    .hl7-row:hover { background: #f0f9ff; }
+    .hl7-row.selected { background: #e0f2fe; box-shadow: inset 3px 0 0 var(--primary); }
+    .hl7-path { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; color: #0369a1; }
+    .hl7-lbl { font-size: 0.68rem; color: var(--muted); display: block; }
+    .hl7-val { font-family: var(--mono); font-size: 0.74rem; color: var(--ink); word-break: break-word; }
+
+    /* Diff & Replacements */
+    .diff-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 900px) { .diff-split { grid-template-columns: 1fr; } }
+    .code-box {
+      background: #0f172a; color: #e2e8f0; font-family: var(--mono); font-size: 0.73rem; line-height: 1.5;
+      padding: 0.75rem; border-radius: 8px; overflow: auto; max-height: 520px; white-space: pre-wrap; word-break: break-word;
+    }
+    .rep-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    .rep-table th {
+      text-align: left; padding: 0.45rem 0.65rem; background: var(--surface-2);
+      color: var(--muted); font-size: 0.71rem; font-weight: 800; border-bottom: 1px solid var(--border);
+    }
+    .rep-table td { padding: 0.45rem 0.65rem; border-bottom: 1px solid #f1f5f9; font-family: var(--mono); font-size: 0.75rem; }
+    .rep-old { color: var(--red); background: #fef2f2; border-radius: 4px; padding: 0.1rem 0.35rem; }
+    .rep-new { color: var(--green); background: #f0fdf4; border-radius: 4px; padding: 0.1rem 0.35rem; font-weight: 700; }
+
+    .empty-state {
+      height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 2rem;
+    }
+    .toast {
+      position: fixed; bottom: 1rem; right: 1rem; background: #0f172a; color: #fff;
+      padding: 0.58rem 0.95rem; border-radius: 9px; font-size: 0.8rem; font-weight: 600;
+      display: none; z-index: 200; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .toast.show { display: block; }
+
+    /* About Button & Modal */
+    .about-btn {
+      background: #1e293b; border: 1px solid #334155; color: #e2e8f0;
+      border-radius: 999px; padding: 0.25rem 0.68rem; font-size: 0.74rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .about-btn:hover { background: #334155; border-color: #475569; color: #ffffff; }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 300;
+      background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(2px);
+      display: none; place-items: center; padding: 1.25rem;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      width: 100%; max-width: 520px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28); overflow: hidden;
+    }
+    .modal-head {
+      background: #0f172a; color: #f8fafc; padding: 1rem 1.15rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    .modal-close {
+      background: transparent; border: 1px solid #334155; color: #cbd5e1;
+      border-radius: 8px; width: 28px; height: 28px; cursor: pointer;
+      display: grid; place-items: center; font-size: 0.85rem;
+    }
+    .modal-close:hover { background: #1e293b; color: #fff; }
+    .modal-body { padding: 1.05rem 1.15rem; display: flex; flex-direction: column; gap: 0.8rem; font-size: 0.82rem; }
+    .about-meta {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+      padding: 0.7rem 0.85rem; display: flex; flex-direction: column; gap: 0.38rem;
+    }
+    .about-row { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+    .about-lbl { color: var(--muted); font-weight: 600; }
+    .about-link { color: var(--primary); font-weight: 700; text-decoration: none; }
+    .about-link:hover { text-decoration: underline; }
+    .about-oss {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+      padding: 0.68rem 0.85rem; font-size: 0.77rem; line-height: 1.45;
+    }
+    .about-oss-title { font-weight: 700; color: var(--ink); margin-bottom: 0.32rem; }
+    .about-oss-list { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.22rem 0.75rem; color: var(--muted); }
+    .about-oss-list strong { color: var(--ink); }
+    .about-disclaimer {
+      background: var(--amber-soft); border: 1px solid var(--amber-border); color: var(--amber);
+      border-radius: 9px; padding: 0.72rem 0.85rem; font-size: 0.78rem; line-height: 1.48;
+    }
+    .modal-foot {
+      padding: 0.75rem 1.15rem; background: var(--surface-2); border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">HL7</div>
+      <div>
+        <div class="brand-name">HL7 Anonymizer <span id="appVersionBadge" style="font-size:0.74rem; font-weight:600; color:#94a3b8; margin-left:0.25rem;"></span></div>
+        <div class="brand-sub">Photino · PID Check · Deterministic (Bogus) · PDF/Binary Strip</div>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.55rem;">
+      <button type="button" id="updateBtn" class="btn btn-green btn-sm" style="display:none;" onclick="installUpdate()"></button>
+      <div class="top-stats" id="topStats">
+        <span class="stat-pill">0 files</span>
+      </div>
+      <button type="button" class="about-btn" onclick="openAbout()" title="About HL7 Anonymizer">ℹ️ About</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <!-- Top Area: Tabs for Files & Properties -->
+      <div class="card side-top-card">
+        <div class="preview-tabs">
+          <button type="button" class="preview-tab active" data-sidetab="files" onclick="setSideTab('files')" id="sideTabFilesBtn">Files (0)</button>
+          <button type="button" class="preview-tab" data-sidetab="options" onclick="setSideTab('options')">Properties</button>
+        </div>
+
+        <!-- Tab 1: Files -->
+        <div id="sidePanelFiles" class="side-tab-body">
+          <div class="side-toolbar">
+            <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="pickFiles()">📄 Files</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="pickFolder()">📁 Folder</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="addDemo()">🧪 Demo</button>
+            </div>
+            <div style="display:flex; gap:0.3rem; align-items:center;">
+              <select id="filterSelect" class="select-input" style="padding:0.18rem 0.4rem; font-size:0.72rem; width:auto;" onchange="renderQueue()">
+                <option value="all">All</option>
+                <option value="pid">With PID</option>
+                <option value="nopid">Without PID</option>
+                <option value="bin">With PDF/Binary</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" onclick="clearAll()" title="Clear list">✕</button>
+            </div>
+          </div>
+          <div id="queueList" class="queue-list">
+            <div style="padding:1.6rem 1rem; font-size:0.79rem; color:var(--muted); text-align:center;">
+              Simply <strong>drag &amp; drop HL7 files anywhere</strong> into this window<br />or choose Files / Folder above.
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Properties / Options -->
+        <div id="sidePanelOptions" class="side-tab-body" style="display:none; padding:0.85rem;">
+          <div class="field-label" style="margin-bottom:0.45rem;">Fields to anonymize</div>
+          <div class="opt-grid">
+            <label class="opt-check"><input type="checkbox" id="optName" checked onchange="onOptionsChanged()" /> PID-5 Name</label>
+            <label class="opt-check"><input type="checkbox" id="optMaiden" checked onchange="onOptionsChanged()" /> PID-6 Maiden Name</label>
+            <label class="opt-check"><input type="checkbox" id="optBirth" checked onchange="onOptionsChanged()" /> PID-7 Birth Date</label>
+            <label class="opt-check"><input type="checkbox" id="optAddr" checked onchange="onOptionsChanged()" /> PID-11 Address</label>
+            <label class="opt-check"><input type="checkbox" id="optPhone" onchange="onOptionsChanged()" /> PID-13 Phone / Email</label>
+            <label class="opt-check"><input type="checkbox" id="optRequester" onchange="onOptionsChanged()" /> ORC-10/12, OBR-16</label>
+            <label class="opt-check"><input type="checkbox" id="optCopyTo" onchange="onOptionsChanged()" /> OBR-28 Copy-To</label>
+          </div>
+          <div class="field-row" style="margin-top:0.9rem;">
+            <label class="field-label" for="optBinary">Binary / PDF content (e.g., OBX PDF/ED)</label>
+            <select id="optBinary" class="select-input" onchange="onOptionsChanged()">
+              <option value="remove" selected>Remove binary segment completely (default)</option>
+              <option value="placeholder">Replace with placeholder [BINARY_REMOVED]</option>
+              <option value="keep">Keep binary content unchanged</option>
+            </select>
+          </div>
+          <div style="margin-top:0.9rem; padding:0.6rem 0.7rem; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; font-size:0.73rem; color:var(--muted);">
+            <strong>Deterministic:</strong> Identical original values always produce the same Bogus values (SHA-256 seed). File encoding (UTF-8 / ISO-8859-1) is preserved on save.<br />
+            <strong>Profile:</strong> Selected fields are saved automatically per user.
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Area: Export always fully visible -->
+      <div class="card side-bottom-card">
+        <div class="card-header" style="padding:0.48rem 0.8rem;">
+          <span class="card-title">Export &amp; Run</span>
+        </div>
+        <div class="card-body" style="padding:0.65rem 0.8rem;">
+          <div class="mode-box">
+            <label class="mode-option active" id="modeFolderBox" onclick="setOutputMode('folder')" style="padding:0.42rem 0.6rem;">
+              <input type="radio" name="outMode" value="folder" checked />
+              <div style="flex:1; min-width:0;">
+                <div style="font-weight:700;">Save to another folder</div>
+                <div class="folder-pick-row" onclick="event.stopPropagation()">
+                  <div class="folder-path" id="outputFolderLabel">No output folder selected</div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="pickOutputFolder()">Browse…</button>
+                </div>
+              </div>
+            </label>
+            <label class="mode-option" id="modeOverwriteBox" onclick="setOutputMode('overwrite')" style="padding:0.42rem 0.6rem;">
+              <input type="radio" name="outMode" value="overwrite" />
+              <div>
+                <div style="font-weight:700;">Overwrite originals</div>
+                <div style="font-size:0.71rem; color:var(--amber);">⚠️ Overwrites loaded files directly on disk</div>
+              </div>
+            </label>
+          </div>
+
+          <button id="runBtn" type="button" class="btn btn-green" style="width:100%; margin-top:0.6rem; padding:0.5rem;" onclick="executeAnonymize()" disabled>
+            Anonymize now
+          </button>
+          <div id="exportFeedback" class="export-feedback"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Preview Pane -->
+    <main class="main-pane">
+      <div class="card preview-card">
+        <div class="card-header" id="previewHeader">
+          <div>
+            <span class="card-title" id="previewTitle">Preview</span>
+            <span id="previewBadges" style="margin-left:0.5rem;"></span>
+          </div>
+          <div id="previewMeta" style="font-size:0.73rem; color:var(--muted);"></div>
+        </div>
+
+        <div class="preview-tabs">
+          <button type="button" class="preview-tab active" data-tab="hl7code" onclick="setTab('hl7code')">HL7 Preview (After)</button>
+          <button type="button" class="preview-tab" data-tab="original" onclick="setTab('original')">HL7 (Original)</button>
+          <button type="button" class="preview-tab" data-tab="diff" onclick="setTab('diff')">Before / After (Text)</button>
+          <button type="button" class="preview-tab" data-tab="entries" onclick="setTab('entries')">Replacements</button>
+        </div>
+
+        <div class="preview-body" id="previewBody">
+          <div class="empty-state">
+            <div>
+              <div style="font-size:1.1rem; font-weight:700; color:var(--ink); margin-bottom:0.35rem;">Ready for HL7 messages</div>
+              <div style="font-size:0.84rem; max-width:440px;">
+                Drag &amp; drop one or more <code>.hl7</code> / <code>.txt</code> files into the left pane, choose a folder, or start with <strong>Demo</strong>.
+                Messages are automatically checked for <code>MSH|</code>, <code>PID</code> segments, and embedded PDFs/binary data.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="dropOverlay" class="window-drop-overlay">
+    <div class="window-drop-box">
+      <h2>Drop HL7 messages here</h2>
+      <p>.hl7 or .txt files are immediately inspected for PID &amp; binary content</p>
+    </div>
+  </div>
+
+  <div id="aboutModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" onclick="if (event.target === this) closeAbout()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="brand">
+          <div class="brand-mark">HL7</div>
+          <div>
+            <div class="brand-name" id="aboutTitle">HL7 Anonymizer <span id="aboutVersion" style="font-size:0.76rem; color:#94a3b8; font-weight:600;"></span></div>
+            <div class="brand-sub">Local tool for HL7 inspection &amp; deterministic anonymization</div>
+          </div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeAbout()" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="about-meta">
+          <div class="about-row">
+            <span class="about-lbl">Copyright &amp; License</span>
+            <span>&copy; 2026 Kurt Brauchli · Basys Data · MIT License</span>
+          </div>
+          <div class="about-row">
+            <span class="about-lbl">Website</span>
+            <a href="https://www.basysdata.ch" class="about-link" onclick="openExternalLink(event, 'OPEN_WEBSITE', 'https://www.basysdata.ch')">www.basysdata.ch</a>
+          </div>
+          <div class="about-row">
+            <span class="about-lbl">Repository</span>
+            <a href="https://github.com/basysdata-kb/hl7anonymizer" class="about-link" onclick="openExternalLink(event, 'OPEN_REPO', 'https://github.com/basysdata-kb/hl7anonymizer')">github.com/basysdata-kb/hl7anonymizer</a>
+          </div>
+          <div class="about-row">
+            <span class="about-lbl">Processing</span>
+            <span>100% local &amp; offline in memory / output folder</span>
+          </div>
+        </div>
+        <div class="about-oss">
+          <div class="about-oss-title">Open-Source Components</div>
+          <ul class="about-oss-list">
+            <li><strong>.NET 10</strong> · MIT</li>
+            <li><strong>Photino.NET 4.0.16</strong> · Apache-2.0</li>
+            <li><strong>HL7-V2 3.8.0</strong> · MIT</li>
+            <li><strong>Bogus 35.6.1</strong> · MIT</li>
+          </ul>
+        </div>
+        <div class="about-disclaimer">
+          <strong>⚠️ Disclaimer (MIT &amp; Real Life):</strong><br />
+          Provided &ldquo;as is&rdquo;, without warranty of any kind. Expressly no liability is assumed for burning hard drives, lost patient records, accidentally overwritten originals, or other catastrophes of any kind.
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary btn-sm" onclick="closeAbout()">Got it</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const HL7_LABELS = {
+      MSH: { 3: 'Sending App', 4: 'Sending Facility', 5: 'Receiving App', 6: 'Receiving Facility', 7: 'Message Time', 9: 'Message Type', 10: 'Control ID', 11: 'Processing ID', 12: 'Version ID' },
+      PID: { 1: 'Set ID', 2: 'Patient ID (Ext)', 3: 'Patient ID List', 5: 'Patient Name', 6: 'Maiden Name', 7: 'Birth Date', 8: 'Sex', 11: 'Address', 13: 'Phone / Email' },
+      PV1: { 2: 'Patient Class', 3: 'Assigned Location', 7: 'Attending Doctor', 19: 'Visit Number' },
+      ORC: { 1: 'Order Control', 2: 'Placer Order No', 3: 'Filler Order No', 9: 'Transaction Time', 12: 'Ordering Provider', 14: 'Call Back Phone' },
+      OBR: { 2: 'Placer Order No', 3: 'Filler Order No', 4: 'Universal Service ID', 7: 'Observation Time', 16: 'Ordering Provider', 28: 'Result Copies To' },
+      OBX: { 1: 'Set ID', 2: 'Value Type', 3: 'Observation ID', 5: 'Observation Value', 11: 'Result Status' },
+      SPM: { 2: 'Specimen ID', 4: 'Specimen Type', 8: 'Source Site' },
+      IN2: { 1: 'Set ID', 2: 'SSN', 6: 'Insured ID' }
+    };
+
+    const appState = {
+      items: [],
+      selectedId: null,
+      tab: 'hl7code',
+      outputMode: 'folder',
+      outputFolder: null,
+      segIdx: 0,
+      fieldNum: null,
+      selectedTok: null,
+      showDetails: false,
+      statusById: {} // id -> { status, reason, destPath }
+    };
+
+    function sendToHost(type, payload = {}) {
+      if (window.external && typeof window.external.sendMessage === 'function') {
+        window.external.sendMessage(JSON.stringify({ type, payload }));
+      }
+    }
+
+    if (window.external && typeof window.external.receiveMessage === 'function') {
+      window.external.receiveMessage(raw => {
+        const msg = JSON.parse(raw);
+        handleHostMessage(msg.type, msg.payload || {});
+      });
+    }
+
+    function handleHostMessage(type, payload) {
+      switch (type) {
+        case 'APP_INFO':
+          if (payload.version) {
+            document.getElementById('appVersionBadge').textContent = `v${payload.version}`;
+            document.getElementById('aboutVersion').textContent = `v${payload.version}`;
+          }
+          if (payload.settings) {
+            applyOptions(payload.settings);
+          }
+          break;
+
+        case 'UPDATE_AVAILABLE': {
+          const btn = document.getElementById('updateBtn');
+          btn.dataset.url = payload.url || '';
+          btn.textContent = `⬆️ Update v${payload.version}`;
+          btn.style.display = 'inline-flex';
+          break;
+        }
+
+        case 'UPDATE_ERROR': {
+          const btn = document.getElementById('updateBtn');
+          btn.disabled = false;
+          btn.textContent = '⬆️ Retry update';
+          toast(`⚠️ ${payload.message}`);
+          break;
+        }
+
+        case 'ITEMS_ADDED':
+          for (const it of (payload.items || [])) {
+            appState.items.push(it);
+          }
+          if (!appState.selectedId && appState.items.length > 0) {
+            selectItem(appState.items[0].id);
+          } else {
+            renderAll();
+          }
+          if (payload.sourceFolder && !appState.outputFolder) {
+            toast(`Loaded ${payload.items.length} file(s) from folder`);
+          }
+          break;
+
+        case 'ITEMS_UPDATED': {
+          const byId = new Map((payload.items || []).map(x => [x.id, x]));
+          appState.items = appState.items.map(it => byId.get(it.id) || it);
+          renderAll();
+          break;
+        }
+
+        case 'OUTPUT_FOLDER_SELECTED':
+          appState.outputFolder = payload.path;
+          document.getElementById('outputFolderLabel').textContent = payload.path;
+          updateRunButton();
+          break;
+
+        case 'EXECUTE_DONE': {
+          for (const r of (payload.results || [])) {
+            appState.statusById[r.id] = r;
+          }
+          renderQueue();
+          const fb = document.getElementById('exportFeedback');
+          const skippedReasons = (payload.results || [])
+            .filter(r => r.status !== 'done' && r.reason)
+            .map(r => r.reason);
+          const uniqueReasons = [...new Set(skippedReasons)].slice(0, 2);
+          const cls = payload.errors > 0 ? 'err' : (payload.written > 0 ? 'ok' : 'warn');
+          const modeInfo = appState.outputMode === 'overwrite'
+            ? 'Originals overwritten'
+            : `Target: ${appState.outputFolder || ''}`;
+          fb.className = `export-feedback show ${cls}`;
+          fb.innerHTML = `
+            <div><strong>${payload.written > 0 ? '✓ ' : ''}${payload.written} file(s) exported</strong>${payload.skipped ? ` · ${payload.skipped} skipped` : ''}${payload.errors ? ` · ${payload.errors} error(s)` : ''}</div>
+            <div style="font-size:0.71rem; opacity:0.9; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(modeInfo)}">${escapeHtml(modeInfo)}</div>
+            ${uniqueReasons.length ? `<div style="font-size:0.71rem; margin-top:0.15rem;">${escapeHtml(uniqueReasons.join(' · '))}</div>` : ''}
+          `;
+          toast(`Done: ${payload.written} exported, ${payload.skipped} skipped, ${payload.errors} error(s)`);
+          break;
+        }
+
+        case 'EXECUTE_ERROR': {
+          const fb = document.getElementById('exportFeedback');
+          fb.className = 'export-feedback show err';
+          fb.textContent = `⚠️ ${payload.message}`;
+          toast(`⚠️ ${payload.message}`);
+          break;
+        }
+      }
+    }
+
+    function applyOptions(settings) {
+      if (!settings || typeof settings !== 'object') return;
+      if (typeof settings.anonymizeName === 'boolean') document.getElementById('optName').checked = settings.anonymizeName;
+      if (typeof settings.anonymizeMaidenName === 'boolean') document.getElementById('optMaiden').checked = settings.anonymizeMaidenName;
+      if (typeof settings.anonymizeBirthDate === 'boolean') document.getElementById('optBirth').checked = settings.anonymizeBirthDate;
+      if (typeof settings.anonymizeAddress === 'boolean') document.getElementById('optAddr').checked = settings.anonymizeAddress;
+      if (typeof settings.anonymizePhone === 'boolean') document.getElementById('optPhone').checked = settings.anonymizePhone;
+      if (typeof settings.anonymizeRequester === 'boolean') document.getElementById('optRequester').checked = settings.anonymizeRequester;
+      if (typeof settings.anonymizeCopyTo === 'boolean') document.getElementById('optCopyTo').checked = settings.anonymizeCopyTo;
+      if (typeof settings.binaryMode === 'string' && ['remove', 'placeholder', 'keep'].includes(settings.binaryMode)) {
+        document.getElementById('optBinary').value = settings.binaryMode;
+      }
+    }
+
+    function getOptions() {
+      return {
+        anonymizeName: document.getElementById('optName').checked,
+        anonymizeMaidenName: document.getElementById('optMaiden').checked,
+        anonymizeBirthDate: document.getElementById('optBirth').checked,
+        anonymizeAddress: document.getElementById('optAddr').checked,
+        anonymizePhone: document.getElementById('optPhone').checked,
+        anonymizeRequester: document.getElementById('optRequester').checked,
+        anonymizeCopyTo: document.getElementById('optCopyTo').checked,
+        binaryMode: document.getElementById('optBinary').value
+      };
+    }
+
+    function onOptionsChanged() {
+      sendToHost('REANALYZE_ALL', { options: getOptions() });
+    }
+
+    function installUpdate() {
+      const btn = document.getElementById('updateBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Downloading update…';
+      sendToHost('INSTALL_UPDATE', { url: btn.dataset.url || '' });
+    }
+
+    function pickFiles() { sendToHost('PICK_FILES', { options: getOptions() }); }
+    function pickFolder() { sendToHost('PICK_FOLDER', { options: getOptions() }); }
+    function pickOutputFolder() { sendToHost('PICK_OUTPUT_FOLDER'); }
+    function addDemo() { sendToHost('ADD_DEMO', { options: getOptions() }); }
+
+    function clearAll() {
+      appState.items = [];
+      appState.selectedId = null;
+      appState.statusById = {};
+      sendToHost('CLEAR_ITEMS');
+      renderAll();
+    }
+
+    function removeItem(e, id) {
+      e.stopPropagation();
+      appState.items = appState.items.filter(x => x.id !== id);
+      delete appState.statusById[id];
+      if (appState.selectedId === id) {
+        appState.selectedId = appState.items[0]?.id || null;
+        appState.segIdx = 0;
+        appState.fieldNum = null;
+        appState.selectedTok = null;
+      }
+      sendToHost('REMOVE_ITEM', { id });
+      renderAll();
+    }
+
+    function selectItem(id) {
+      appState.selectedId = id;
+      appState.segIdx = 0;
+      appState.fieldNum = null;
+      appState.selectedTok = null;
+      // Auto-focus PID segment if present
+      const item = appState.items.find(x => x.id === id);
+      if (item) {
+        const lines = splitHl7Lines(appState.tab === 'original' ? item.rawText : item.anonymizedText);
+        const pidIdx = lines.findIndex(l => l.startsWith('PID|'));
+        if (pidIdx >= 0) appState.segIdx = pidIdx;
+      }
+      renderAll();
+    }
+
+    function setTab(tab) {
+      appState.tab = tab;
+      document.querySelectorAll('.preview-tab[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      renderPreview();
+    }
+
+    function setSideTab(tab) {
+      document.querySelectorAll('.preview-tab[data-sidetab]').forEach(b => b.classList.toggle('active', b.dataset.sidetab === tab));
+      document.getElementById('sidePanelFiles').style.display = tab === 'files' ? 'flex' : 'none';
+      document.getElementById('sidePanelOptions').style.display = tab === 'options' ? 'flex' : 'none';
+    }
+
+    function setOutputMode(mode) {
+      appState.outputMode = mode;
+      document.querySelector(`input[name="outMode"][value="${mode}"]`).checked = true;
+      document.getElementById('modeFolderBox').classList.toggle('active', mode === 'folder');
+      document.getElementById('modeOverwriteBox').classList.toggle('active-danger', mode === 'overwrite');
+      updateRunButton();
+    }
+
+    function executeAnonymize() {
+      sendToHost('EXECUTE_ANONYMIZE', {
+        mode: appState.outputMode,
+        outputFolder: appState.outputFolder,
+        options: getOptions()
+      });
+    }
+
+    // Full-window Drag & Drop handling
+    let dragDepth = 0;
+    const dropOverlay = document.getElementById('dropOverlay');
+    window.addEventListener('dragenter', e => {
+      e.preventDefault();
+      dragDepth++;
+      dropOverlay.classList.add('show');
+    });
+    window.addEventListener('dragover', e => {
+      e.preventDefault();
+    });
+    window.addEventListener('dragleave', e => {
+      e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.remove('show');
+    });
+    window.addEventListener('drop', async e => {
+      e.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.remove('show');
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (!files.length) return;
+
+      const payloadFiles = [];
+      for (const f of files) {
+        const buf = await f.arrayBuffer();
+        payloadFiles.push({ name: f.name, base64: arrayBufferToBase64(buf) });
+      }
+      sendToHost('ADD_DROPPED_FILES', { files: payloadFiles, options: getOptions() });
+    });
+
+    function arrayBufferToBase64(buffer) {
+      let binary = '';
+      const bytes = new Uint8Array(buffer);
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    function renderAll() {
+      renderTopStats();
+      renderQueue();
+      updateRunButton();
+      renderPreview();
+    }
+
+    function renderTopStats() {
+      const total = appState.items.length;
+      const withPid = appState.items.filter(x => x.hasPid).length;
+      const withBin = appState.items.filter(x => x.hasBinary).length;
+      document.getElementById('topStats').innerHTML = `
+        <span class="stat-pill">${total} file${total === 1 ? '' : 's'}</span>
+        <span class="stat-pill pid">${withPid} with PID</span>
+        ${withBin > 0 ? `<span class="stat-pill bin">${withBin} with PDF/Binary</span>` : ''}
+      `;
+    }
+
+    function updateRunButton() {
+      const btn = document.getElementById('runBtn');
+      const count = appState.items.filter(x => x.isValidHl7 && x.entries.length > 0).length;
+      const needsFolder = appState.outputMode === 'folder' && !appState.outputFolder;
+      btn.disabled = count === 0 || needsFolder;
+      btn.className = appState.outputMode === 'overwrite' ? 'btn btn-danger' : 'btn btn-green';
+      btn.textContent = appState.outputMode === 'overwrite'
+        ? `⚠️ Overwrite originals (${count})`
+        : `Anonymize now (${count})`;
+    }
+
+    function renderQueue() {
+      const filter = document.getElementById('filterSelect').value;
+      const filtered = appState.items.filter(it => {
+        if (filter === 'pid') return it.hasPid;
+        if (filter === 'nopid') return !it.hasPid;
+        if (filter === 'bin') return it.hasBinary;
+        return true;
+      });
+      document.getElementById('sideTabFilesBtn').textContent = `Files (${appState.items.length})`;
+      const el = document.getElementById('queueList');
+      if (!filtered.length) {
+        el.innerHTML = `<div style="padding:1.6rem 1rem; font-size:0.79rem; color:var(--muted); text-align:center;">
+          ${appState.items.length ? 'No matching files.' : 'Simply <strong>drag &amp; drop HL7 files anywhere</strong> into this window<br />or choose Files / Folder above.'}
+        </div>`;
+        return;
+      }
+
+      el.innerHTML = filtered.map(it => {
+        const sel = it.id === appState.selectedId ? 'selected' : '';
+        const st = appState.statusById[it.id];
+        const doneMark = st?.status === 'done' ? '✓ ' : '';
+        const titleHint = [
+          it.fullPath || it.fileName,
+          it.hasPid ? 'PID present' : 'No PID',
+          it.hasBinary ? `${it.binaryCount} PDF/Binary` : '',
+          st?.reason || ''
+        ].filter(Boolean).join(' · ');
+
+        return `
+          <div class="queue-item ${sel}" onclick="selectItem('${it.id}')" title="${escapeHtml(titleHint)}">
+            <span class="queue-name">${doneMark}${escapeHtml(it.fileName)}</span>
+            <button type="button" class="queue-remove" onclick="removeItem(event,'${it.id}')" title="Remove">✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPreview() {
+      const item = appState.items.find(x => x.id === appState.selectedId);
+      const titleEl = document.getElementById('previewTitle');
+      const badgesEl = document.getElementById('previewBadges');
+      const metaEl = document.getElementById('previewMeta');
+      const bodyEl = document.getElementById('previewBody');
+
+      if (!item) {
+        titleEl.textContent = 'Preview';
+        badgesEl.innerHTML = '';
+        metaEl.textContent = '';
+        bodyEl.innerHTML = `
+          <div class="empty-state">
+            <div>
+              <div style="font-size:1.1rem; font-weight:700; color:var(--ink); margin-bottom:0.35rem;">Ready for HL7 messages</div>
+              <div style="font-size:0.84rem; max-width:440px;">
+                Drag &amp; drop one or more <code>.hl7</code> / <code>.txt</code> files into the left pane, choose a folder, or start with <strong>Demo</strong>.
+              </div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      titleEl.textContent = item.fileName;
+      badgesEl.innerHTML = [
+        item.hasPid ? `<span class="badge badge-green">PID (${item.pidCount})</span>` : `<span class="badge badge-amber">No PID</span>`,
+        item.hasBinary ? `<span class="badge badge-purple">PDF/Binary (${item.binaryCount})</span>` : '',
+        `<span class="badge badge-slate">${escapeHtml(item.encoding)}</span>`,
+        item.messageType ? `<span class="badge badge-blue">${escapeHtml(item.messageType)}</span>` : ''
+      ].join(' ');
+      metaEl.textContent = item.controlId ? `Control ID: ${item.controlId}` : '';
+
+      if (appState.tab === 'hl7code') {
+        bodyEl.innerHTML = renderHl7Viewer(item.anonymizedText, item.entries);
+      } else if (appState.tab === 'original') {
+        bodyEl.innerHTML = renderHl7Viewer(item.rawText, []);
+      } else if (appState.tab === 'diff') {
+        bodyEl.innerHTML = `
+          <div class="diff-split">
+            <div>
+              <div style="font-size:0.74rem; font-weight:700; color:var(--muted); margin-bottom:0.35rem;">ORIGINAL</div>
+              <pre class="code-box">${escapeHtml(truncateBinaryForDisplay(item.rawText))}</pre>
+            </div>
+            <div>
+              <div style="font-size:0.74rem; font-weight:700; color:var(--green); margin-bottom:0.35rem;">ANONYMIZED</div>
+              <pre class="code-box">${escapeHtml(truncateBinaryForDisplay(item.anonymizedText))}</pre>
+            </div>
+          </div>`;
+      } else if (appState.tab === 'entries') {
+        if (!item.entries.length) {
+          bodyEl.innerHTML = `<div class="empty-state">No replacements for this file with the current settings.</div>`;
+        } else {
+          bodyEl.innerHTML = `
+            <table class="rep-table">
+              <thead><tr><th>HL7 Path</th><th>Original</th><th>Anonymized</th></tr></thead>
+              <tbody>
+                ${item.entries.map(e => `
+                  <tr>
+                    <td>${escapeHtml(e.path)}</td>
+                    <td><span class="rep-old">${escapeHtml(e.realValue)}</span></td>
+                    <td><span class="rep-new">${escapeHtml(e.fakeValue)}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>`;
+        }
+      }
+    }
+
+    function splitHl7Lines(raw) {
+      return String(raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(Boolean);
+    }
+
+    function truncateVal(val) {
+      if (!val) return '';
+      if (val.length > 180) {
+        return val.slice(0, 64) + ` … [Binary/Long: ${val.length} chars]`;
+      }
+      return val;
+    }
+
+    function truncateBinaryForDisplay(raw) {
+      return splitHl7Lines(raw).map(line =>
+        line.split('|').map(f => f.length > 220 ? f.slice(0, 80) + ` … [${f.length} chars truncated]` : f).join('|')
+      ).join('\n');
+    }
+
+    function parseHl7FieldComponents(segKey, fNum, label, rawVal, isMsh2) {
+      if (isMsh2) return [{ path: `${segKey}.2`, label: label || 'Encoding Chars', value: rawVal }];
+      const out = [];
+      const reps = rawVal.split('~');
+      reps.forEach((repVal, rIdx) => {
+        if (!repVal) return;
+        const basePath = reps.length > 1 ? `${segKey}.${fNum}(${rIdx + 1})` : `${segKey}.${fNum}`;
+        const comps = repVal.split('^');
+        if (comps.length === 1 && !repVal.includes('&')) {
+          out.push({ path: basePath, label, value: repVal });
+        } else {
+          comps.forEach((cVal, cIdx) => {
+            if (!cVal) return;
+            const subs = cVal.split('&');
+            if (subs.length === 1) {
+              out.push({ path: `${basePath}.${cIdx + 1}`, label, value: cVal });
+            } else {
+              subs.forEach((sVal, sIdx) => {
+                if (!sVal) return;
+                out.push({ path: `${basePath}.${cIdx + 1}.${sIdx + 1}`, label, value: sVal });
+              });
+            }
+          });
+        }
+      });
+      return out;
+    }
+
+    function renderHl7Viewer(rawHl7, entries) {
+      const lines = splitHl7Lines(rawHl7);
+      const occCounts = {};
+      const segs = [];
+      const tokens = [];
+      const anonPaths = new Set((entries || []).map(e => e.path));
+      window._hl7Tokens = tokens;
+
+      const sep = `<span class="hl7-sep">|</span>`;
+      const rawLinesHtml = lines.map((line, segIdx) => {
+        const parts = line.split('|');
+        const segName = parts[0].trim();
+        occCounts[segName] = (occCounts[segName] || 0) + 1;
+        const segKey = occCounts[segName] > 1 ? `${segName}(${occCounts[segName]})` : segName;
+        const labels = HL7_LABELS[segName] || {};
+        const parsedFields = [];
+        const lineParts = [`<span class="hl7-tok">${escapeHtml(parts[0])}</span>`];
+
+        for (let i = 1; i < parts.length; i++) {
+          const fNum = segName === 'MSH' ? i + 1 : i;
+          const rawVal = parts[i];
+          const lbl = segName === 'MSH' && fNum === 2 ? 'Encoding Chars' : (labels[fNum] || '');
+          const fPath = `${segKey}.${fNum}`;
+          const isMsh2 = segName === 'MSH' && fNum === 2;
+          const components = rawVal ? parseHl7FieldComponents(segKey, fNum, lbl, rawVal, isMsh2) : [];
+
+          if (rawVal) parsedFields.push({ fNum, path: fPath, label: lbl, rawVal, components });
+          if (!rawVal) { lineParts.push(''); continue; }
+          if (isMsh2) {
+            const idx = tokens.push({ segIdx, fNum, path: fPath, label: lbl, value: rawVal }) - 1;
+            const act = appState.selectedTok?.path === fPath ? 'active' : '';
+            lineParts.push(`<span class="hl7-tok ${act}" onclick="hl7ClickTok(event,${idx})" onmouseenter="hl7HoverTok(${idx})">${escapeHtml(rawVal)}</span>`);
+            continue;
+          }
+
+          const reps = rawVal.split('~');
+          const repsHtml = reps.map((repVal, rIdx) => {
+            if (!repVal) return '';
+            const basePath = reps.length > 1 ? `${segKey}.${fNum}(${rIdx + 1})` : fPath;
+            const comps = repVal.split('^');
+            if (comps.length === 1 && !repVal.includes('&')) {
+              const idx = tokens.push({ segIdx, fNum, path: basePath, label: lbl, value: repVal }) - 1;
+              const act = appState.selectedTok?.path === basePath ? 'active' : '';
+              const anon = anonPaths.has(basePath) ? 'anon' : '';
+              return `<span class="hl7-tok ${act} ${anon}" onclick="hl7ClickTok(event,${idx})" onmouseenter="hl7HoverTok(${idx})">${escapeHtml(truncateVal(repVal))}</span>`;
+            }
+            return comps.map((cVal, cIdx) => {
+              if (!cVal) return '';
+              const subs = cVal.split('&');
+              if (subs.length === 1) {
+                const p = `${basePath}.${cIdx + 1}`;
+                const idx = tokens.push({ segIdx, fNum, path: p, label: lbl, value: cVal }) - 1;
+                const act = appState.selectedTok?.path === p ? 'active' : '';
+                const anon = anonPaths.has(p) ? 'anon' : '';
+                return `<span class="hl7-tok ${act} ${anon}" onclick="hl7ClickTok(event,${idx})" onmouseenter="hl7HoverTok(${idx})">${escapeHtml(truncateVal(cVal))}</span>`;
+              }
+              return subs.map((sVal, sIdx) => {
+                if (!sVal) return '';
+                const p = `${basePath}.${cIdx + 1}.${sIdx + 1}`;
+                const idx = tokens.push({ segIdx, fNum, path: p, label: lbl, value: sVal }) - 1;
+                const act = appState.selectedTok?.path === p ? 'active' : '';
+                const anon = anonPaths.has(p) ? 'anon' : '';
+                return `<span class="hl7-tok ${act} ${anon}" onclick="hl7ClickTok(event,${idx})" onmouseenter="hl7HoverTok(${idx})">${escapeHtml(truncateVal(sVal))}</span>`;
+              }).join(`<span class="hl7-sep">&amp;</span>`);
+            }).join(`<span class="hl7-sep">^</span>`);
+          }).join(`<span class="hl7-sep">~</span>`);
+
+          lineParts.push(repsHtml);
+        }
+
+        segs.push({ segIdx, segName, segKey, fields: parsedFields });
+        const segSel = appState.segIdx === segIdx ? 'selected' : '';
+        const pidCls = segName === 'PID' ? 'is-pid' : '';
+        return `
+          <div class="hl7-raw-line ${pidCls} ${segSel}" onclick="hl7SelectSeg(${segIdx})">
+            <span class="hl7-line-tag">${escapeHtml(segKey)}</span>
+            <span>${lineParts.join(sep)}</span>
+          </div>`;
+      }).join('');
+
+      const activeSegIdx = Math.min(appState.segIdx || 0, Math.max(0, segs.length - 1));
+      const activeSeg = segs[activeSegIdx];
+      const fieldsHtml = activeSeg && activeSeg.fields.length
+        ? activeSeg.fields.map(f => {
+            const isSel = appState.fieldNum === f.fNum;
+            return `
+              <div class="hl7-row ${isSel ? 'selected' : ''}" onclick="hl7SelectField(${activeSegIdx},${f.fNum})">
+                <div>
+                  <span class="hl7-path">${escapeHtml(f.path)}</span>
+                  ${f.label ? `<span class="hl7-lbl">${escapeHtml(f.label)}</span>` : ''}
+                </div>
+                <div class="hl7-val">${escapeHtml(truncateVal(f.rawVal))}</div>
+              </div>`;
+          }).join('')
+        : '<div style="padding:0.7rem; font-size:0.76rem; color:var(--muted);">No populated fields.</div>';
+
+      const activeField = activeSeg && appState.fieldNum != null
+        ? activeSeg.fields.find(f => f.fNum === appState.fieldNum)
+        : null;
+
+      const compsHtml = activeField
+        ? activeField.components.map(c => {
+            const idx = tokens.push({ segIdx: activeSegIdx, fNum: activeField.fNum, path: c.path, label: c.label, value: c.value }) - 1;
+            const isSel = appState.selectedTok?.path === c.path;
+            return `
+              <div class="hl7-row ${isSel ? 'selected' : ''}" onclick="hl7ClickTok(event,${idx})">
+                <div>
+                  <span class="hl7-path">${escapeHtml(c.path)}</span>
+                  ${c.label ? `<span class="hl7-lbl">${escapeHtml(c.label)}</span>` : ''}
+                </div>
+                <div class="hl7-val">${escapeHtml(truncateVal(c.value))}</div>
+              </div>`;
+          }).join('')
+        : '<div style="padding:0.7rem; font-size:0.76rem; color:var(--muted);">Select a field on the left or click a value directly above.</div>';
+
+      const hoverTxt = appState.selectedTok
+        ? `<strong>${escapeHtml(appState.selectedTok.path)}</strong>${appState.selectedTok.label ? ' · ' + escapeHtml(appState.selectedTok.label) : ''} = ${escapeHtml(truncateVal(appState.selectedTok.value))}`
+        : 'Click a segment or value to inspect (green = anonymized)';
+
+      const detailsBtn = `<button type="button" class="btn btn-outline btn-sm" style="padding:0.14rem 0.5rem; font-size:0.71rem;" onclick="toggleDetails()">${appState.showDetails ? '▴ Hide details' : '▾ Show details'}</button>`;
+
+      const drillGridHtml = appState.showDetails ? `
+          <div class="hl7-drill-grid">
+            <div class="hl7-pane">
+              <div class="hl7-pane-head">
+                <span>1. Fields · ${escapeHtml(activeSeg ? activeSeg.segKey : '—')}</span>
+                <span>${activeSeg ? activeSeg.fields.length : 0} populated</span>
+              </div>
+              <div class="hl7-pane-body">${fieldsHtml}</div>
+            </div>
+            <div class="hl7-pane">
+              <div class="hl7-pane-head">
+                <span>2. Components · ${escapeHtml(activeField ? activeField.path : '—')}</span>
+                <span>${activeField ? activeField.components.length : 0}</span>
+              </div>
+              <div class="hl7-pane-body">${compsHtml}</div>
+            </div>
+          </div>` : '';
+
+      return `
+        <div class="hl7-viewer">
+          <div class="hl7-raw-lines ${appState.showDetails ? '' : 'expanded'}" onmouseleave="hl7HoverReset()">${rawLinesHtml}</div>
+          <div class="hl7-hover-bar">
+            <span id="hl7HoverText">${hoverTxt}</span>
+            ${detailsBtn}
+          </div>
+          ${drillGridHtml}
+        </div>`;
+    }
+
+    function hl7SelectSeg(segIdx) {
+      appState.segIdx = segIdx;
+      appState.fieldNum = null;
+      renderPreview();
+    }
+
+    function hl7SelectField(segIdx, fNum) {
+      appState.segIdx = segIdx;
+      appState.fieldNum = fNum;
+      renderPreview();
+    }
+
+    function hl7ClickTok(e, idx) {
+      e.stopPropagation();
+      const tok = window._hl7Tokens?.[idx];
+      if (!tok) return;
+      appState.segIdx = tok.segIdx;
+      appState.fieldNum = tok.fNum;
+      appState.selectedTok = tok;
+      renderPreview();
+    }
+
+    function toggleDetails() {
+      appState.showDetails = !appState.showDetails;
+      renderPreview();
+    }
+
+    function hl7HoverTok(idx) {
+      const tok = window._hl7Tokens?.[idx];
+      const bar = document.getElementById('hl7HoverText');
+      if (tok && bar) {
+        bar.innerHTML = `<strong>${escapeHtml(tok.path)}</strong>${tok.label ? ' · ' + escapeHtml(tok.label) : ''} = ${escapeHtml(truncateVal(tok.value))}`;
+      }
+    }
+
+    function hl7HoverReset() {
+      const bar = document.getElementById('hl7HoverText');
+      if (!bar) return;
+      bar.innerHTML = appState.selectedTok
+        ? `<strong>${escapeHtml(appState.selectedTok.path)}</strong>${appState.selectedTok.label ? ' · ' + escapeHtml(appState.selectedTok.label) : ''} = ${escapeHtml(truncateVal(appState.selectedTok.value))}`
+        : 'Click a segment or value to inspect (green = anonymized)';
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    function openAbout() {
+      document.getElementById('aboutModal').classList.add('open');
+    }
+
+    function closeAbout() {
+      document.getElementById('aboutModal').classList.remove('open');
+    }
+
+    function openExternalLink(e, msgType, fallbackUrl) {
+      e.preventDefault();
+      if (window.external && typeof window.external.sendMessage === 'function') {
+        sendToHost(msgType);
+      } else {
+        window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeAbout();
+    });
+
+    sendToHost('APP_READY');
+  </script>
+</body>
+</html>

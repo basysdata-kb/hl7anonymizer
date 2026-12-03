@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Hl7AnonymizerApp/Hl7AnonymizerApp.csproj" />
+  <Project Path="tests/Hl7AnonymizerApp.Tests/Hl7AnonymizerApp.Tests.csproj" />
+</Solution>
