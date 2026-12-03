@@ -2,6 +2,12 @@
 
 A lightweight, 100% local desktop application for inspecting and deterministically anonymizing patient data in HL7 v2 messages (`.hl7`, `.txt`), built with **.NET 10** and **Photino.NET**.
 
+## Download
+
+- **Windows (`x64`, signed standalone `.exe`)**: [Hl7AnonymizerApp.exe (latest)](https://github.com/basysdata-kb/hl7anonymizer/releases/latest/download/Hl7AnonymizerApp.exe)
+- **Linux (`x86_64` AppImage)**: [Hl7Anonymizer-x86_64.AppImage (latest)](https://github.com/basysdata-kb/hl7anonymizer/releases/latest/download/Hl7Anonymizer-x86_64.AppImage)
+- **All releases & release notes**: [GitHub Releases](https://github.com/basysdata-kb/hl7anonymizer/releases)
+
 ## Features
 
 - **100% Local & Offline Processing**: All HL7 parsing, anonymization, and file export run strictly on your machine in memory and local folders — no data is ever uploaded or sent to external services.
